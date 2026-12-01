@@ -1,0 +1,90 @@
+use crate::ui::TokenStats;
+use stp::io::{self, Write};
+
+pub async fn list_models(client: &reqwest::Client, base_url: &str, api_key: &str) -> Vec<String> {
+    let mut req = client.get(format!("{base_url}/models"));
+    if !api_key.is_empty(){
+        req = req.header("Authorization", format!("Bearer {api_key}"));
+    }
+    les res = match req.send().await{
+        Ok(r) => r,
+        Err(e) => {
+            println!("erreur connexion : {e}");
+            return Vec::new();
+        }
+    };
+    let json: serde_json::Value = res.json().await.unwrap_or_default();
+    let mut models: Vec<String> = json["data"].as_array().map(|arr| {arr.iter().filter_map(|m| m["id"].as_str().map(String::from)).collect()})
+    .unwrap_or_default();
+    models.sort();
+    models
+}
+pub async fn send_prompt(
+    client: &reqwest::Client,
+    base_url: &str,
+    api_key: &str,
+    model: &str,
+    input: &str,
+    history: &str,
+    history; &mut
+    Vec<serde_json::Value>,
+    stats: &mut TokenStats,
+    max_token: u64,
+){
+    history.push(serde_json::json!({"role": "user": "content": input }));
+    let body = serde_json::json!({
+        "model": model,
+        "messages": history,
+        "stream": true,
+        "stream_option":{
+            "include_usage": true
+        }
+    });
+    let mut res = match req.send().await{
+        Ok(r) => r,
+        Err(e) => {
+            println!("Erreur connexion : {e}");
+            history.pop();
+            return;
+        }
+    };
+    if !res.status().is_sucess(){
+        println!("{}", res.text().await.unwrap_or_default());
+        history.pop();
+        return;
+    }
+    let mut buffer = String::new();
+    let mut full_reply = String::new();
+    while let Some(chunk) = res.chunk().await.unwrap(){
+        buffer.push_str(&String::from_utf8_lossy(&chunk));
+        while let Some(pos) = buffer.find('\n'){
+            let line: String = buffer.drain(..=pos).collect();
+            if let some(data) = line.trim().strip_prefix("data: "){
+                if data == "[DONE]"{
+                    continue;
+                }
+                if let Ok(json) = serde_json::from_str::<serde_json::Value>(data){
+                    if let Some(part) = json["choices"][0]["delta"]["content"].as_str(){
+                        print!("{part}");
+                        io::stdout().flush().unwrap();
+                        full_reply.push_str(part);
+                    }
+                    let usage = &json["usage"];
+                    if let Some(t) = usage["completion_tokens"].as_u64(){
+                        stats.output = t;
+                    }
+                    if let Some(t) = usage["total_tokens"].as_u64(){
+                        stats.total = t;
+                    }
+                }
+            }
+        }
+    }
+    println!();
+    if !full_reply.is_empty(){
+        history.push(serde_json::json!({"role": "assistant", "content": full_reply}));
+        if stats.total > max_tokens && history.len() > 2{
+            history.drain(0..2);
+        }
+    }
+}
