@@ -10,7 +10,7 @@ pub async fn list_models(client: &reqwest::Client, api_key: &str) -> Vec<String>
         Ok(r) => r,
         Err(e) => {
             println!("Erreur connection : {e}");
-            return Vec:new();
+            return Vec::new();
         }
     };
     let json: serde_json::Value = res.json().await.unwrap_or_default();
@@ -32,12 +32,12 @@ pub async fn send_prompt(
     history: &mut
     Vec<serde_json::Value>,
     stats: &mut TokenStats,
-    max_token: u64,
+    max_tokens: u64,
 ){
-    history.push(serde_json::json!({"role": "user": "content": input}));
+    history.push(serde_json::json!({"role": "user", "content": input}));
     let body = serde_json::json!({
         "model": model,
-        "max_token": 8192,
+        "max_tokens": 8192,
         "messages": history,
         "stream": true
     });
@@ -56,7 +56,7 @@ pub async fn send_prompt(
             return;
         }
     };
-    let mut buffer = String::New();
+    let mut buffer = String::new();
     let mut full_reply = String::new();
     while let Some (chunk) = res.chunk().await.unwrap(){
         buffer.push_str(&String::from_utf8_lossy(&chunk));
@@ -66,11 +66,10 @@ pub async fn send_prompt(
                 if let Ok(json) = serde_json::from_str::<serde_json::Value>(data){
                     match json["type"].as_str(){
                         Some("message_start") => {
-                            if let Some(t) = json["messages"]["usage"]["input_tokens"].as_u64(){
+                            if let Some(t) = json["message"]["usage"]["input_tokens"].as_u64(){
                                 stats.input = t;
                             }
                         }
-                    }
                     Some("content_block_delta") => {
                         if let Some(part) = json["delta"]["text"].as_str(){
                             print!("{part}");
@@ -96,4 +95,5 @@ if !full_reply.is_empty(){
     if stats.total > max_tokens && history.len() > 2{
         history.drain(0..2);
     }
+}
 }

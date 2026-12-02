@@ -1,12 +1,13 @@
 use crate::ui::TokenStats;
-use stp::io::{self, Write};
+use std::io::{self, Write};
+use crossterm::style::Stylize;
 
 pub async fn list_models(client: &reqwest::Client, base_url: &str, api_key: &str) -> Vec<String> {
     let mut req = client.get(format!("{base_url}/models"));
     if !api_key.is_empty(){
         req = req.header("Authorization", format!("Bearer {api_key}"));
     }
-    les res = match req.send().await{
+    let res = match req.send().await{
         Ok(r) => r,
         Err(e) => {
             println!("erreur connexion : {e}");
@@ -25,21 +26,24 @@ pub async fn send_prompt(
     api_key: &str,
     model: &str,
     input: &str,
-    history: &str,
-    history; &mut
+    history: &mut
     Vec<serde_json::Value>,
     stats: &mut TokenStats,
-    max_token: u64,
+    max_tokens: u64,
 ){
-    history.push(serde_json::json!({"role": "user": "content": input }));
+    history.push(serde_json::json!({"role": "user", "content": input }));
     let body = serde_json::json!({
         "model": model,
         "messages": history,
         "stream": true,
-        "stream_option":{
+        "stream_options":{
             "include_usage": true
         }
     });
+    let mut req = client.post(format!("{base_url}/chat/completions")).json(&body);
+    if !api_key.is_empty(){
+        req = req.header("Authorization", format!("Bearer {api_key}"));
+    }
     let mut res = match req.send().await{
         Ok(r) => r,
         Err(e) => {
@@ -48,7 +52,7 @@ pub async fn send_prompt(
             return;
         }
     };
-    if !res.status().is_sucess(){
+    if !res.status().is_success(){
         println!("{}", res.text().await.unwrap_or_default());
         history.pop();
         return;
@@ -59,11 +63,15 @@ pub async fn send_prompt(
         buffer.push_str(&String::from_utf8_lossy(&chunk));
         while let Some(pos) = buffer.find('\n'){
             let line: String = buffer.drain(..=pos).collect();
-            if let some(data) = line.trim().strip_prefix("data: "){
+            if let Some(data) = line.trim().strip_prefix("data: "){
                 if data == "[DONE]"{
                     continue;
                 }
                 if let Ok(json) = serde_json::from_str::<serde_json::Value>(data){
+                    if let Some(think) = json["choices"][0]["delta"]["reasoning"].as_str(){
+                        print!("{}", think.dark_grey());
+                        io::stdout().flush().unwrap();
+                    }
                     if let Some(part) = json["choices"][0]["delta"]["content"].as_str(){
                         print!("{part}");
                         io::stdout().flush().unwrap();
