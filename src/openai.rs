@@ -30,11 +30,14 @@ pub async fn send_prompt(
     Vec<serde_json::Value>,
     stats: &mut TokenStats,
     max_tokens: u64,
+    concise: bool,
 ){
     history.push(serde_json::json!({"role": "user", "content": input }));
+    let max_out = if concise {512} else {8192};
     let body = serde_json::json!({
         "model": model,
         "messages": history,
+        "max_tokens": max_out,
         "stream": true,
         "stream_options":{
             "include_usage": true

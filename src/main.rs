@@ -114,13 +114,13 @@ async fn main() {
         match provider{
             "Antigravity" => agy::send_prompt(&model, &effort, &prompt, &mut first_turn, &mut stats),
             "Gemini API" => {
-                gemini::send_prompt(&client, &api_key, &model, &prompt, &mut history, &mut stats, MAX_TOKENS).await;
+                gemini::send_prompt(&client, &api_key, &model, &prompt, &mut history, &mut stats, MAX_TOKENS, concise).await;
             }
             "Claude" =>{
-                claude::send_prompt(&client, &api_key, &model, &prompt, &mut history, &mut stats, MAX_TOKENS).await;
+                claude::send_prompt(&client, &api_key, &model, &prompt, &mut history, &mut stats, MAX_TOKENS, concise).await;
             }
             _ =>{
-                openai::send_prompt(&client, base_url, &api_key, &model, &prompt, &mut history, &mut stats, MAX_TOKENS).await;
+                openai::send_prompt(&client, base_url, &api_key, &model, &prompt, &mut history, &mut stats, MAX_TOKENS, concise).await;
             }
         }
         if stats.total >= (MAX_TOKENS * 70) / 100 && provider != "Antigravity" && !history.is_empty(){
@@ -148,13 +148,13 @@ async fn compact(
     let prompt = "Resumes notre conversation en 5 point cle tres concis en gardant les details techniques importants.";
     match provider{
         "Gemini API" =>{
-            gemini::send_prompt(client, api_key, model, prompt, history, stats, max_tokens).await;
+            gemini::send_prompt(client, api_key, model, prompt, history, stats, max_tokens, true).await;
         }
         "Claude" =>{
-            claude::send_prompt(client, api_key, model, prompt, history, stats, max_tokens).await;
+            claude::send_prompt(client, api_key, model, prompt, history, stats, max_tokens, true).await;
         }
         _ =>{
-            openai::send_prompt(client, base_url, api_key, model, prompt, history, stats, max_tokens).await;
+            openai::send_prompt(client, base_url, api_key, model, prompt, history, stats, max_tokens, true).await;
         }
     }
     if let Some(last) = history.pop(){
