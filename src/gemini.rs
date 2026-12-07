@@ -42,15 +42,21 @@ pub async fn send_prompt(
     stats: &mut TokenStats,
     max_tokens: u64,
     concise: bool,
+    effort: &str,
 ) {
     history.push(serde_json::json!({ "role": "user", "parts": [{ "text": input }] }));
-    let max_out = if concise {512} else {8192};
-    let body = serde_json::json!({
-        "contents": history,
-        "generationConfig": {
-            "maxOutputTokens": max_out
-        }
+    let max_out = if concise { 512 } else { 8192 };
+    let mut gen_config = serde_json::json!({ "maxOutputTokens": max_out});
+    if effort != "Off"{
+        gen_config["thinkingConfig"] = serde_json::json!({
+            "thinkingLevel": effort.to_uppercase()
     });
+    }
+    let body =serde_json::json!({
+        "contents": history,
+        "generationConfig": gen_config
+    });
+    
 
     let mut res = client
         .post(format!(

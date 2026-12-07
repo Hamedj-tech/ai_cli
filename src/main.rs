@@ -6,9 +6,20 @@ mod ui;
 
 #[tokio::main]
 async fn main() {
-    let provider = inquire::Select::new("Choisie ton IA :", vec!["Antigravity", "Gemini API", "OpenAI", "OpenRouter", "Ollama", "Claude"])
-        .prompt()
-        .unwrap();
+    'app: loop{
+    let provider = inquire::Select::new(
+        "Choisie ton IA :",
+        vec![
+            "Antigravity",
+            "Gemini API",
+            "OpenAI",
+            "OpenRouter",
+            "Ollama",
+            "Claude",
+        ],
+    )
+    .prompt()
+    .unwrap();
     let env_var = match provider {
         "Gemini API" => Some("gemini_api_key"),
         "OpenAI" => Some("OPENAI_API_KEY"),
@@ -16,30 +27,27 @@ async fn main() {
         "Claude" => Some("ANTHROPIC_API_KEY"),
         _ => None,
     };
-    let api_key = match env_var{
-        Some(var) => match std::env::var(var){
+    let api_key = match env_var {
+        Some(var) => match std::env::var(var) {
             Ok(key) => key,
-            Err(_) =>
-            inquire::Password::new(&format!("Entre ta cle {provider}"))
-            .without_confirmation()
-            .prompt()
-            .unwrap()
-            .trim()
-            .to_string(),
+            Err(_) => inquire::Password::new(&format!("Entre ta cle {provider}"))
+                .without_confirmation()
+                .prompt()
+                .unwrap()
+                .trim()
+                .to_string(),
         },
         None => String::new(),
     };
-    let base_url = match provider{
+    let base_url = match provider {
         "OpenAI" => "https://api.openai.com/v1",
         "OpenRouter" => "https://openrouter.ai/api/v1",
         "Ollama" => "http://localhost:11434/v1",
-        _=> "",
+        _ => "",
     };
     let client = reqwest::Client::new();
-    let mut history:
-    Vec<serde_json::Value> = Vec::new();
-    let mut effort =
-    String::from("Medium");
+    let mut history: Vec<serde_json::Value> = Vec::new();
+    let mut effort = if provider == "Antigravity" { "Medium" } else { "Off" }.to_string();
     let mut model = match provider {
         "Antigravity" => "Gemini 4 Neon",
         "Gemini API" => "gemini-3.5-flash-lite",
@@ -47,7 +55,7 @@ async fn main() {
         "OpenRouteur" => "openrouteur/auto",
         "Ollama" => "llama3.2",
         "Claude" => "claude-sonnet-5-5",
-        _=> "",
+        _ => "",
     }
     .to_string();
     const MAX_TOKENS: u64 = 1_048_576;
@@ -63,8 +71,11 @@ async fn main() {
 
         if input == "exit" {
             ui::reset_screen();
+            break 'app;
+        } else if input == "/provider"{
+            ui::reset_screen();
             break;
-        } else if input == "/clear" {
+        }else if input == "/clear" {
             history.clear();
             stats = ui::TokenStats::default();
             first_turn = true;
@@ -77,56 +88,115 @@ async fn main() {
         } else if input.is_empty() {
             continue;
         } else if input == "/help" {
-            println!("/clear, /model <nom>, /help, exit, /compact");
+            println!("/clear, /model <nom>, /help, exit, /compact, /provider");
             continue;
-        }else if input == "/compact"{
-            compact(provider, &client, base_url, &api_key, &model, &mut history, &mut stats, MAX_TOKENS).await;
+        } else if input == "/compact" {
+            compact(
+                provider,
+                &client,
+                base_url,
+                &api_key,
+                &model,
+                &mut history,
+                &mut stats,
+                MAX_TOKENS,
+            )
+            .await;
             continue;
-        }else if input == "/concise"{
+        } else if input == "/concise" {
             concise = !concise;
-            println!("Mode concise : {}", if concise {"ON"} else {"OFF"});
+            println!("Mode concise : {}", if concise { "ON" } else { "OFF" });
             continue;
-        }else if input == "/model"{
-            let available = match provider{
+        } else if input == "/model" {
+            let available = match provider {
                 "Antigravity" => agy::list_models(),
                 "Gemini API" => gemini::list_models(&client, &api_key).await,
                 "Claude" => claude::list_models(&client, &api_key).await,
-                _ =>
-                openai::list_models(&client, base_url, &api_key).await,
+                _ => openai::list_models(&client, base_url, &api_key).await,
             };
-            if !available.is_empty(){
-                if let Ok(choice) = inquire::Select::new("model :", available).prompt(){
+            if !available.is_empty() {
+                if let Ok(choice) = inquire::Select::new("model :", available).prompt() {
                     model = choice;
                     println!("model actif : {model}");
                 }
+            }else{
+                println!("aucun model trouver");
             }
-            if provider == "Antigravity"{
-                effort = ui::select_effort();
-                println!("effort actif : {effort}");
-            }
+            effort = ui::select_effort(provider);
+            println!("effort actif : {effort}");
             continue;
         }
         let prompt = if concise {
             format!("[Reponds tres court et direct, sans blabla]\n{input}")
-        }else{
+        } else {
             input.to_string()
         };
-        match provider{
-            "Antigravity" => agy::send_prompt(&model, &effort, &prompt, &mut first_turn, &mut stats),
+        match provider {
+            "Antigravity" => {
+                agy::send_prompt(&model, &effort, &prompt, &mut first_turn, &mut stats)
+            }
             "Gemini API" => {
-                gemini::send_prompt(&client, &api_key, &model, &prompt, &mut history, &mut stats, MAX_TOKENS, concise).await;
+                gemini::send_prompt(
+                    &client,
+                    &api_key,
+                    &model,
+                    &prompt,
+                    &mut history,
+                    &mut stats,
+                    MAX_TOKENS,
+                    concise,
+                    &effort,
+                )
+                .await;
             }
-            "Claude" =>{
-                claude::send_prompt(&client, &api_key, &model, &prompt, &mut history, &mut stats, MAX_TOKENS, concise).await;
+            "Claude" => {
+                claude::send_prompt(
+                    &client,
+                    &api_key,
+                    &model,
+                    &prompt,
+                    &mut history,
+                    &mut stats,
+                    MAX_TOKENS,
+                    concise,
+                    &effort,
+                )
+                .await;
             }
-            _ =>{
-                openai::send_prompt(&client, base_url, &api_key, &model, &prompt, &mut history, &mut stats, MAX_TOKENS, concise).await;
+            _ => {
+                openai::send_prompt(
+                    &client,
+                    base_url,
+                    &api_key,
+                    &model,
+                    &prompt,
+                    &mut history,
+                    &mut stats,
+                    MAX_TOKENS,
+                    concise,
+                    &effort,
+                )
+                .await;
             }
         }
-        if stats.total >= (MAX_TOKENS * 70) / 100 && provider != "Antigravity" && !history.is_empty(){
+        if stats.total >= (MAX_TOKENS * 70) / 100
+            && provider != "Antigravity"
+            && !history.is_empty()
+        {
             println!("compactage auto");
-            compact(provider, &client, base_url, &api_key, &model, &mut history, &mut stats, MAX_TOKENS).await;
+            compact(
+                provider,
+                &client,
+                base_url,
+                &api_key,
+                &model,
+                &mut history,
+                &mut stats,
+                MAX_TOKENS,
+            )
+            .await;
         }
+    }
     }
 }
 async fn compact(
@@ -135,44 +205,51 @@ async fn compact(
     base_url: &str,
     api_key: &str,
     model: &str,
-    history: &mut
-    Vec<serde_json::Value>,
+    history: &mut Vec<serde_json::Value>,
     stats: &mut ui::TokenStats,
     max_tokens: u64,
-){
-    if provider == "Antigravity" || history.is_empty(){
+) {
+    if provider == "Antigravity" || history.is_empty() {
         println!("Rien a compacter");
         return;
     }
     println!("compactage de l'historique...");
     let prompt = "Resumes notre conversation en 5 point cle tres concis en gardant les details techniques importants.";
-    match provider{
-        "Gemini API" =>{
-            gemini::send_prompt(client, api_key, model, prompt, history, stats, max_tokens, true).await;
+    match provider {
+        "Gemini API" => {
+            gemini::send_prompt(
+                client, api_key, model, prompt, history, stats, max_tokens, true, "Off",
+            )
+            .await;
         }
-        "Claude" =>{
-            claude::send_prompt(client, api_key, model, prompt, history, stats, max_tokens, true).await;
+        "Claude" => {
+            claude::send_prompt(
+                client, api_key, model, prompt, history, stats, max_tokens, true, "Off",
+            )
+            .await;
         }
-        _ =>{
-            openai::send_prompt(client, base_url, api_key, model, prompt, history, stats, max_tokens, true).await;
+        _ => {
+            openai::send_prompt(
+                client, base_url, api_key, model, prompt, history, stats, max_tokens, true, "Off",
+            )
+            .await;
         }
     }
-    if let Some(last) = history.pop(){
+    if let Some(last) = history.pop() {
         let summary = last["content"]
-        .as_str()
-        .or_else(|| last["parts"][0]["text"].as_str())
-        .unwrap_or("")
-        .to_string();
+            .as_str()
+            .or_else(|| last["parts"][0]["text"].as_str())
+            .unwrap_or("")
+            .to_string();
         history.clear();
-        if provider == "Gemini API"{
+        if provider == "Gemini API" {
             history.push(serde_json::json!({"role": "user", "parts": [{ "text": format!("Contexte precedent :\n{summary}")}]}));
             history.push(serde_json::json!({"role": "model", "parts": [{ "text": "Compris."}]}));
-        }else{
+        } else {
             history.push(serde_json::json!({"role": "user", "content": format!("Context precedent :\n{summary}")}));
             history.push(serde_json::json!({"role": "user", "content": "Compris."}));
         }
-        *stats =
-        ui::TokenStats::default();
+        *stats = ui::TokenStats::default();
         println!("✓ Historique compact");
     }
 }

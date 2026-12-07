@@ -38,6 +38,7 @@ pub fn init_screen() {
 
 pub fn reset_screen() {
     print!("\x1b[r\n");
+    print!("\x1b[r\x1b[2J\x1b[H");
     io::stdout().flush().unwrap();
 }
 
@@ -59,7 +60,7 @@ pub fn read_prompt(
         format_tokens(stats.output),
         format_tokens(max_tokens),
     );
-    let right = if provider == "Antigravity" {
+    let right = if effort != "Off" {
         format!("({provider}) {model} · {effort}")
     } else {
         format!("({provider}) {model}")
@@ -111,16 +112,20 @@ pub fn read_prompt(
     input
 }
 
-pub fn select_effort() -> String {
-    let levels = ["Low", "Medium", "High", "XHigh"];
-    let mut idx = 1;
+pub fn select_effort(provider: &str) -> String {
+    let levels: Vec<&str> = match provider {
+        "Antigravity" => vec!["Low", "Medium", "High", "XHigh"],
+        "Ollama" => vec!["Off", "On"],
+        _ => vec!["Off", "Low", "Medium", "High"],
+    };
+    let mut idx = if provider == "Antigravity" { 1 } else { 0 };
     enable_raw_mode().unwrap();
     loop {
         let bar: String = (0..levels.len())
             .map(|i| if i == idx { "●" } else { "○" })
             .collect::<Vec<_>>()
             .join("───");
-        print!("\rEffort  ◀  {bar}  ▶ [{}]", levels[idx]);
+        print!("\rEffort  ◀  {bar}  ▶ [{}]   ", levels[idx]);
         io::stdout().flush().unwrap();
         if let Event::Key(key) = event::read().unwrap() {
             if key.kind != KeyEventKind::Press {
@@ -141,4 +146,22 @@ pub fn select_effort() -> String {
     disable_raw_mode().unwrap();
     println!();
     levels[idx].to_string()
+}
+#[cfg(test)]
+mod tests{
+    use super::*;
+    #[test]
+    fn test_format_tokens(){
+        assert_eq!(format_tokens(0),"0");
+        assert_eq!(format_tokens(36), "36");
+        assert_eq!(format_tokens(1_400), "1.4k");
+        assert_eq!(format_tokens(1_048_576), "1.0M");
+    }
+    #[test]
+    fn test_token_stats_default(){
+        let stats = TokenStats::default();
+        assert_eq!(stats.input, 0);
+        assert_eq!(stats.input, 0);
+        assert_eq!(stats.input, 0);
+    }
 }
