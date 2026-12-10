@@ -38,26 +38,7 @@ pub async fn send_prompt(
     effort: &str,
 ) {
     history.push(serde_json::json!({"role": "user", "content": input}));
-    let max_out = if concise { 512 } else { 8192 };
-    let mut body = serde_json::json!({
-        "model": model,
-        "max_tokens": max_out,
-        "messages": history,
-        "stream": true
-    });
-    if effort != "Off" {
-        let budget: u64 = match effort{
-            "Low" => 1024,
-            "High" => 8192,
-            _ => 4098,
-        };
-        body["thinking"] = serde_json::json!({
-            "type":
-            "enabled",
-            "budget_tokens": budget
-        });
-        body ["max_tokens"] = serde_json::json!(budget + max_out);
-    }
+    let body = build_body(model, history, concise, effort);
     let mut res = match client
         .post("https://api.anthropic.com/v1/messages")
         .header("x-api-key", api_key)
@@ -112,5 +93,51 @@ pub async fn send_prompt(
         if stats.total > max_tokens && history.len() > 2 {
             history.drain(0..2);
         }
+    }
+}
+fn build_body(
+    model: &str,
+    history: &[serde_json::Value],
+    concise: bool,
+    effort: &str,
+) -> serde_json::Value {
+    let max_out = if concise { 512 } else { 8192 };
+    let mut body = serde_json::json!({
+        "model": model,
+        "max_tokens": max_out,
+        "messages": history,
+        "stream": true
+    });
+    if effort != "Off" {
+        let budget: u64 = match effort {
+            "Low" => 1024,
+            "High" => 8192,
+            _ => 4096,
+        };
+        body["thinking"] = serde_json::json!({
+            "type": "enabled",
+            "budget_tokens": budget
+        });
+        body["max_tokens"] = serde_json::json!(budget + max_out);
+    }
+    body
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_claude_concise_off() {
+        let body = build_body("claude-sonnet-4-5", &[], true, "Off");
+        assert_eq!(body["max_tokens"], 512);
+        assert!(body["thinking"].is_null());
+    }
+
+    #[test]
+    fn test_claude_thinking_high() {
+        let body = build_body("claude-sonnet-4-5", &[], false, "High");
+        assert_eq!(body["thinking"]["budget_tokens"], 8192);
+        assert_eq!(body["max_tokens"], 16384);
     }
 }

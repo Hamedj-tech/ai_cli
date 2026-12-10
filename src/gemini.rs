@@ -45,19 +45,7 @@ pub async fn send_prompt(
     effort: &str,
 ) {
     history.push(serde_json::json!({ "role": "user", "parts": [{ "text": input }] }));
-    let max_out = if concise { 512 } else { 8192 };
-    let mut gen_config = serde_json::json!({ "maxOutputTokens": max_out});
-    if effort != "Off"{
-        gen_config["thinkingConfig"] = serde_json::json!({
-            "thinkingLevel": effort.to_uppercase()
-    });
-    }
-    let body =serde_json::json!({
-        "contents": history,
-        "generationConfig": gen_config
-    });
-    
-
+    let body = build_body(history, concise, effort);
     let mut res = client
         .post(format!(
             "https://generativelanguage.googleapis.com/v1beta/models/{model}:streamGenerateContent?alt=sse"
@@ -107,5 +95,32 @@ pub async fn send_prompt(
         if stats.total > max_tokens && history.len() > 2 {
             history.drain(0..2);
         }
+    }
+}
+fn build_body(history: & [serde_json::Value], concise: bool, effort: &str) -> serde_json::Value{
+    let max_out = if concise { 512 } else { 8192 };
+    let mut gen_config = serde_json::json!({ "maxOutputTokens": max_out});
+    if effort != "Off" {
+        gen_config["thinkingConfig"] = serde_json::json!({"thinkingLevel": effort.to_uppercase()});
+    }
+    serde_json::json!({
+        "contents": history,
+        "generationConfig": gen_config
+    })
+}
+#[cfg(test)]
+mod tests{
+    use super::*;
+    #[test]
+    fn test_body_concise_off(){
+        let body = build_body(&[], true, "Off");
+        assert_eq!(body["generationConfig"]["maxOutputTokens"], 512);
+        assert!(body["generationConfig"]["thinkingConfig"].is_null());
+    }
+    #[test]
+    fn test_body_thinking_high(){
+        let body = build_body(&[], false, "High");
+        assert_eq!(body["generationConfig"]["maxOutputTokens"],8192);
+        assert_eq!(body["generationConfig"]["thinkingConfig"]["thinkingLevel"], "HIGH");
     }
 }

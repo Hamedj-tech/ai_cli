@@ -34,7 +34,7 @@ pub fn send_prompt(
     input: &str,
     first_turn: &mut bool,
     stats: &mut TokenStats,
-) {
+) -> String {
     let mut cmd = Command::new("agy");
     cmd.arg("--model").arg(format!("{model} ({effort})"));
     cmd.arg("--output-format").arg("stream-json");
@@ -48,6 +48,7 @@ pub fn send_prompt(
     io::stdout().flush().unwrap();
     let mut first_chunk = true;
     let mut last_step: i64 = -1;
+    let mut full_reply = String::new();
 
     let mut child = cmd.spawn().unwrap();
     let stdout = child.stdout.take().unwrap();
@@ -78,6 +79,7 @@ pub fn send_prompt(
                     }
                     print!("{delta}");
                     io::stdout().flush().unwrap();
+                    full_reply.push_str(delta);
                 }
             } else if json["event"] == "result" {
                 let usage = &json["result"]["usage"];
@@ -97,6 +99,7 @@ pub fn send_prompt(
     if child.wait().unwrap().success() {
         *first_turn = false;
     }
+    full_reply
 }
 #[cfg(test)]
 mod tests{

@@ -39,21 +39,7 @@ pub async fn send_prompt(
     effort: &str,
 ) {
     history.push(serde_json::json!({"role": "user", "content": input }));
-    let max_out = if concise { 512 } else { 8192 };
-    let mut body = serde_json::json!({
-        "model": model,
-        "messages": history,
-        "max_tokens": max_out,
-        "stream": true,
-        "stream_options":{
-            "include_usage": true
-        }
-    });
-    if base_url.contains("localhost"){
-        body["think"] = serde_json::json!(effort == "On");
-    }else if effort != "Off"{
-        body["reasoning_effort"] = serde_json::json!(effort.to_lowercase());
-    }
+    let body = build_body(base_url, model, history, concise, effort);
     let mut req = client
         .post(format!("{base_url}/chat/completions"))
         .json(&body);
@@ -110,5 +96,45 @@ pub async fn send_prompt(
         if stats.total > max_tokens && history.len() > 2 {
             history.drain(0..2);
         }
+    }
+}
+fn build_body(
+    base_url: &str,
+    model: &str,
+    history: &[serde_json::Value],
+    concise: bool,
+    effort: &str,
+) -> serde_json::Value{
+    let max_out = if concise { 512 } else { 8192 };
+    let mut body = serde_json::json!({
+        "model": model,
+        "messages": history,
+        "max_token": max_out,
+        "stream": true,
+        "stream_option":{
+            "include_usage": true
+        }
+    });
+    if base_url.contains("localhost"){
+        body["think"] = serde_json::json!(effort == "On");
+    }else if effort != "Off"{
+        body["reasoning_effort"] = serde_json::json!(effort.to_lowercase());
+    }
+    body
+}
+#[cfg(test)]
+mod tests{
+    use super::*;
+    #[test]
+    fn test_ollama_think(){
+        let on = build_body("http://localhost:11434/v1", "llama3.2", &[], false, "On");
+        let off = build_body("http://localhost:11434/v1", "llama3.2", &[], false, "Off");
+        assert_eq!(on["think"], true);
+        assert_eq!(off["think"], false);
+    }
+    #[test]
+    fn test_openai_concise_and_effort(){
+        let body = build_body("https://api.openai.com/v1", "gpt-4o-mini", &[], true, "High");
+        assert_eq!(body["reasoning_effort"], "high");
     }
 }

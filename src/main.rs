@@ -107,7 +107,13 @@ async fn main() {
             concise = !concise;
             println!("Mode concise : {}", if concise { "ON" } else { "OFF" });
             continue;
-        } else if input == "/model" {
+        } else if input == "/export"{
+            export_chat(&history, "chat.md");
+            continue;
+        }else if let Some(path) = input.strip_prefix("/export ") {
+            export_chat(&history, path.trim());
+            continue;
+        }else if input == "/model" {
             let available = match provider {
                 "Antigravity" => agy::list_models(),
                 "Gemini API" => gemini::list_models(&client, &api_key).await,
@@ -133,7 +139,11 @@ async fn main() {
         };
         match provider {
             "Antigravity" => {
-                agy::send_prompt(&model, &effort, &prompt, &mut first_turn, &mut stats)
+                let reply = agy::send_prompt(&model, &effort, &prompt, &mut first_turn, &mut stats);
+                if !reply.is_empty() {
+                    history.push(serde_json::json!({ "role": "user", "content": input }));
+                    history.push(serde_json::json!({ "role": "assistant", "content": reply }));
+                }
             }
             "Gemini API" => {
                 gemini::send_prompt(
@@ -251,5 +261,45 @@ async fn compact(
         }
         *stats = ui::TokenStats::default();
         println!("✓ Historique compact");
+    }
+}
+fn format_markdown(history: &[serde_json::Value]) -> String {
+    let mut md = String::from("# Conversation φ Phi\n\n");
+    for msg in history {
+        let role = msg["role"].as_str().unwrap_or("unknown");
+        let label = if role == "user" { "Utilisateur" } else { "IA" };
+        let text = msg["content"]
+            .as_str()
+            .or_else(|| msg["parts"][0]["text"].as_str())
+            .unwrap_or("");
+        md.push_str(&format!("## {label}\n\n{text}\n\n---\n\n"));
+    }
+    md
+}
+fn export_chat(history: &[serde_json::Value], path: &str) {
+    if history.is_empty() {
+        println!("Rien a exporter.");
+        return;
+    }
+    let md = format_markdown(history);
+    match std::fs::write(path, md) {
+        Ok(_) => println!("✓ Conversation exportee dans {path}"),
+        Err(e) => println!("Erreur export : {e}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_format_markdown() {
+        let hist = vec![
+            serde_json::json!({ "role": "user", "content": "Salut" }),
+            serde_json::json!({ "role": "model", "parts": [{ "text": "Bonjour !" }] }),
+        ];
+        let md = format_markdown(&hist);
+        assert!(md.contains("## Utilisateur\n\nSalut"));
+        assert!(md.contains("## IA\n\nBonjour !"));
     }
 }
