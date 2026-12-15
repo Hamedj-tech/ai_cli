@@ -9,20 +9,20 @@ pub fn list_models() -> Vec<String> {
     let stdout = String::from_utf8_lossy(&out.stdout);
     parse_models(&stdout)
 }
-fn parse_models(stdout: &str) -> Vec<String>{
+fn parse_models(stdout: &str) -> Vec<String> {
     let mut models: Vec<String> = stdout
-    .lines()
-    .filter(|line| line.contains('\t') || line.contains("  "))
-    .map(|line|{
-        let name = if line.contains('\t'){
-            line.split('\t').last().unwrap_or("")
-        }else{
-            line.split("  ").last().unwrap_or("")
-        };
-        name.split("(").next().unwrap_or("").trim().to_string()
-    })
-    .filter(|m| !m.is_empty())
-    .collect();
+        .lines()
+        .filter(|line| line.contains('\t') || line.contains("  "))
+        .map(|line| {
+            let name = if line.contains('\t') {
+                line.split('\t').last().unwrap_or("")
+            } else {
+                line.split("  ").last().unwrap_or("")
+            };
+            name.split("(").next().unwrap_or("").trim().to_string()
+        })
+        .filter(|m| !m.is_empty())
+        .collect();
     models.sort();
     models.dedup();
     models
@@ -102,15 +102,18 @@ pub fn send_prompt(
     full_reply
 }
 #[cfg(test)]
-mod tests{
+mod tests {
     use super::*;
     #[test]
-    fn test_parse_models_spaces(){
-                let sample = "gemini-4-neon-high    Gemini 4 Neon (High)\ngemini-4-neon-low    Gemini 4 Neon (Low)\nclaude-opus-5-5-low    Claude Opus 5.5 (Low)\n";
-        assert_eq!(parse_models(sample), vec!["Claude Opus 5.5", "Gemini 4 Neon"]);
+    fn test_parse_models_spaces() {
+        let sample = "gemini-4-neon-high    Gemini 4 Neon (High)\ngemini-4-neon-low    Gemini 4 Neon (Low)\nclaude-opus-5-5-low    Claude Opus 5.5 (Low)\n";
+        assert_eq!(
+            parse_models(sample),
+            vec!["Claude Opus 5.5", "Gemini 4 Neon"]
+        );
     }
     #[test]
-    fn test_parse_models_tabs(){
+    fn test_parse_models_tabs() {
         let sample = "gemini-4-neon-high\tGemini 4 Neon (High)\n";
         assert_eq!(parse_models(sample), vec!["Gemini 4 Neon"]);
     }

@@ -104,7 +104,7 @@ fn build_body(
     history: &[serde_json::Value],
     concise: bool,
     effort: &str,
-) -> serde_json::Value{
+) -> serde_json::Value {
     let max_out = if concise { 512 } else { 8192 };
     let mut body = serde_json::json!({
         "model": model,
@@ -115,26 +115,32 @@ fn build_body(
             "include_usage": true
         }
     });
-    if base_url.contains("localhost"){
+    if base_url.contains("localhost") {
         body["think"] = serde_json::json!(effort == "On");
-    }else if effort != "Off"{
+    } else if effort != "Off" {
         body["reasoning_effort"] = serde_json::json!(effort.to_lowercase());
     }
     body
 }
 #[cfg(test)]
-mod tests{
+mod tests {
     use super::*;
     #[test]
-    fn test_ollama_think(){
+    fn test_ollama_think() {
         let on = build_body("http://localhost:11434/v1", "llama3.2", &[], false, "On");
         let off = build_body("http://localhost:11434/v1", "llama3.2", &[], false, "Off");
         assert_eq!(on["think"], true);
         assert_eq!(off["think"], false);
     }
     #[test]
-    fn test_openai_concise_and_effort(){
-        let body = build_body("https://api.openai.com/v1", "gpt-4o-mini", &[], true, "High");
+    fn test_openai_concise_and_effort() {
+        let body = build_body(
+            "https://api.openai.com/v1",
+            "gpt-4o-mini",
+            &[],
+            true,
+            "High",
+        );
         assert_eq!(body["reasoning_effort"], "high");
     }
 }

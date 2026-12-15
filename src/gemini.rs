@@ -97,7 +97,7 @@ pub async fn send_prompt(
         }
     }
 }
-fn build_body(history: & [serde_json::Value], concise: bool, effort: &str) -> serde_json::Value{
+fn build_body(history: &[serde_json::Value], concise: bool, effort: &str) -> serde_json::Value {
     let max_out = if concise { 512 } else { 8192 };
     let mut gen_config = serde_json::json!({ "maxOutputTokens": max_out});
     if effort != "Off" {
@@ -109,18 +109,21 @@ fn build_body(history: & [serde_json::Value], concise: bool, effort: &str) -> se
     })
 }
 #[cfg(test)]
-mod tests{
+mod tests {
     use super::*;
     #[test]
-    fn test_body_concise_off(){
+    fn test_body_concise_off() {
         let body = build_body(&[], true, "Off");
         assert_eq!(body["generationConfig"]["maxOutputTokens"], 512);
         assert!(body["generationConfig"]["thinkingConfig"].is_null());
     }
     #[test]
-    fn test_body_thinking_high(){
+    fn test_body_thinking_high() {
         let body = build_body(&[], false, "High");
-        assert_eq!(body["generationConfig"]["maxOutputTokens"],8192);
-        assert_eq!(body["generationConfig"]["thinkingConfig"]["thinkingLevel"], "HIGH");
+        assert_eq!(body["generationConfig"]["maxOutputTokens"], 8192);
+        assert_eq!(
+            body["generationConfig"]["thinkingConfig"]["thinkingLevel"],
+            "HIGH"
+        );
     }
 }

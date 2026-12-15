@@ -148,17 +148,17 @@ pub fn select_effort(provider: &str) -> String {
     levels[idx].to_string()
 }
 #[cfg(test)]
-mod tests{
+mod tests {
     use super::*;
     #[test]
-    fn test_format_tokens(){
-        assert_eq!(format_tokens(0),"0");
+    fn test_format_tokens() {
+        assert_eq!(format_tokens(0), "0");
         assert_eq!(format_tokens(36), "36");
         assert_eq!(format_tokens(1_400), "1.4k");
         assert_eq!(format_tokens(1_048_576), "1.0M");
     }
     #[test]
-    fn test_token_stats_default(){
+    fn test_token_stats_default() {
         let stats = TokenStats::default();
         assert_eq!(stats.input, 0);
         assert_eq!(stats.input, 0);
